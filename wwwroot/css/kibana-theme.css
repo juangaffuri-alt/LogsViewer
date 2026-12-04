@@ -947,3 +947,166 @@ mark.hl {
     color: #212529;
     word-break: break-all;
 }
+/* =========================================================
+   Toasts (notificaciones no intrusivas) — ver js/toasts.js
+   ========================================================= */
+.toasts-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1080; /* por encima del contenido, por debajo de modales/dropdowns */
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 360px;
+    pointer-events: none; /* no bloquea clics fuera del toast */
+}
+
+.toast-item {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #1b1d21;
+    color: #f5f7fa;
+    font-size: 13px;
+    line-height: 1.4;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    border-left: 3px solid var(--kibana-primary);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+    .toast-item.show {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    .toast-item.hide {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+.toast-icon {
+    flex-shrink: 0;
+    font-size: 14px;
+}
+
+.toast-msg {
+    flex: 1;
+    word-break: break-word;
+}
+
+.toast-action {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    cursor: pointer;
+}
+
+    .toast-action:hover {
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+.toast-close {
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 16px;
+    line-height: 1;
+    padding: 0 2px;
+    cursor: pointer;
+}
+
+    .toast-close:hover {
+        color: #fff;
+    }
+
+.toast-success { border-left-color: #7cca0d; }
+.toast-success .toast-icon { color: #7cca0d; }
+.toast-error { border-left-color: #f76a6a; }
+.toast-error .toast-icon { color: #f76a6a; }
+.toast-warning { border-left-color: #febb56; }
+.toast-warning .toast-icon { color: #febb56; }
+.toast-info { border-left-color: #54a9e8; }
+.toast-info .toast-icon { color: #54a9e8; }
+
+/* =========================================================
+   Toggle "Actualización automática" en el sidebar
+   ========================================================= */
+.autorefresh-toggle {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+}
+
+    .autorefresh-toggle .form-check-input {
+        margin: 0;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+.autorefresh-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--kibana-neutral-700, #343741);
+}
+
+.autorefresh-hint {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--kibana-neutral-600, #69707d);
+}
+
+/* Indicador de estado SignalR (conectado / pausa) */
+.live-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--kibana-neutral-600, #69707d);
+    margin-top: 8px;
+}
+
+.live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #7cca0d;
+}
+
+.live-status.is-live .live-dot {
+    animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+.live-status.is-paused .live-dot {
+    background: #febb56;
+    animation: none;
+}
+
+.live-status.is-offline .live-dot {
+    background: #f76a6a;
+    animation: none;
+}
+
+@keyframes live-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(124, 202, 13, 0.5); }
+    50% { box-shadow: 0 0 0 5px rgba(124, 202, 13, 0); }
+}

@@ -222,8 +222,9 @@ window.SignalRConnectionManager = (function () {
         }
     }
 
-    // Handle new logs notification
+    // Handle new logs notification (payload: { count, application, timestamp })
     function onNewLogs(data) {
+        data = data || {};
         log(`Nuevos logs recibidos: ${data.count || 1}`, 'success');
         document.dispatchEvent(new CustomEvent('signalr-new-logs', { detail: data }));
     }
@@ -250,6 +251,38 @@ window.SignalRConnectionManager = (function () {
     function onTopErrorsUpdated(errors) {
         log('Top errores actualizados vía SignalR', 'success');
         document.dispatchEvent(new CustomEvent('signalr-top-errors-updated', { detail: errors }));
+    }
+
+    // ---- Live status indicator (sidebar) ----
+    // Muestra el estado de la conexión en tiempo real: En vivo / Reconectando / Pausado / Sin conexión.
+    function updateLiveStatus() {
+        const el = document.getElementById('live-status');
+        if (!el) return;
+
+        const textEl = el.querySelector('.live-status-text');
+        const autoRefresh = window.Prefs ? window.Prefs.get('autoRefresh') : true;
+        const logsState = state.logsConnection ? state.logsConnection.state : 'Disconnected';
+        const dashState = state.dashboardConnection ? state.dashboardConnection.state : 'Disconnected';
+
+        let cls = 'is-live', text = 'En vivo';
+        if (!autoRefresh) {
+            cls = 'is-paused'; text = 'Pausado';
+        } else if (logsState === 'Reconnecting' || dashState === 'Reconnecting') {
+            cls = 'is-offline'; text = 'Reconectando…';
+        } else if (logsState !== 'Connected' && dashState !== 'Connected') {
+            cls = 'is-offline'; text = 'Sin conexión';
+        }
+
+        el.classList.remove('is-live', 'is-paused', 'is-offline');
+        el.classList.add(cls);
+        if (textEl) textEl.textContent = text;
+    }
+
+    function setupLiveStatus() {
+        if (!document.getElementById('live-status')) return;
+        updateLiveStatus();
+        setInterval(updateLiveStatus, 2000);
+        document.addEventListener('prefs-changed', updateLiveStatus);
     }
 
     // Reconnection logic for Logs Hub
@@ -306,7 +339,31 @@ window.SignalRConnectionManager = (function () {
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         SignalRConnectionManager.init();
+        setupSidebarAutoRefreshToggle();
+        setupLiveStatus();
     });
 } else {
     SignalRConnectionManager.init();
+    setupSidebarAutoRefreshToggle();
+    setupLiveStatus();
+}
+
+// Toggle global "Actualización automática" del sidebar.
+// Persiste en localStorage vía Prefs; Dashboard y Logs reaccionan al evento 'prefs-changed'.
+function setupSidebarAutoRefreshToggle() {
+    const toggle = document.getElementById('toggle-autorefresh');
+    if (!toggle || !window.Prefs) return;
+
+    toggle.checked = Prefs.get('autoRefresh');
+
+    toggle.addEventListener('change', () => {
+        Prefs.set('autoRefresh', toggle.checked);
+        if (window.Toasts) {
+            if (toggle.checked) {
+                Toasts.info('Actualización automática activada');
+            } else {
+                Toasts.warning('Actualización automática desactivada — refrescá manualmente con el botón "Actualizar"', { duration: 5000 });
+            }
+        }
+    });
 }

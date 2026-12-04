@@ -112,8 +112,8 @@
                                     data-key="@k.Key" title="Copiar">
                                 <i class="fa fa-copy"></i>
                             </button>
-                            <form method="post" asp-action="Delete" asp-route-id="@k.Id" class="d-inline"
-                                  onsubmit="return confirm('¿Eliminar la API key @k.Name? Esta acción no se puede deshacer.');">
+                            <form method="post" asp-action="Delete" asp-route-id="@k.Id" class="d-inline delete-key-form"
+                                  data-key-name="@k.Name">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar">
                                     <i class="fa fa-trash"></i>
@@ -158,6 +158,26 @@
                     btn.innerHTML = orig;
                     btn.classList.replace('btn-success', 'btn-outline-secondary');
                 }, 1500);
+            });
+        });
+
+        // Confirmación destructiva con SweetAlert2 (solo para acciones irreversibles;
+        // los avisos informativos usan Toasts, que no bloquean la UI)
+        document.querySelectorAll('.delete-key-form').forEach(form => {
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                Swal.fire({
+                    icon: 'warning',
+                    title: '¿Eliminar API key?',
+                    html: `Se eliminará <strong>${form.dataset.keyName}</strong>. Esta acción no se puede deshacer.`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, eliminar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#d33',
+                    reverseButtons: true
+                }).then(result => {
+                    if (result.isConfirmed) form.submit();
+                });
             });
         });
     </script>
