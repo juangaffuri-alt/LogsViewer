@@ -53,6 +53,12 @@
             this.refreshLogs();
         });
 
+        // Label "N logs nuevos" del sidebar (reemplaza al viejo popup): clic = refrescar y limpiar badge
+        document.getElementById('pending-logs-label')?.addEventListener('click', () => {
+            this.clearPendingBadge();
+            this.refreshLogs(false);
+        });
+
         this.startRelativeTimestamps();
 
         document.getElementById('btn-export')?.addEventListener('click', () => {
@@ -101,11 +107,7 @@
 
     // Setup auto-refresh basado en SignalR (con fallback a polling)
     setupAutoRefresh: function () {
-        // Subscribir a cambios vía SignalR
-        if (window.SignalRConnectionManager) {
-            window.SignalRConnectionManager.subscribeToApplication(this.currentApplication);
-            console.log('[LogsViewer] Suscrito a LogsHub para aplicación:', this.currentApplication || 'todas');
-        }
+        this.subscribeToLogsSafe();
 
         // Si SignalR no estuviera disponible, usar polling como fallback (cada 30 segundos)
         if (!this.autoRefreshInterval) {
@@ -117,8 +119,36 @@
         }
     },
 
+    // Suscribirse al LogsHub reintentando hasta que la conexión esté lista.
+    // (init() corre antes de que SignalR termine de conectar; sin esto, la suscripción se perdía
+    //  y OnNewLogs nunca llegaba -> el refresco automático no funcionaba.)
+    subscribeToLogsSafe: function (attempt) {
+        attempt = attempt || 0;
+        const mgr = window.SignalRConnectionManager;
+        if (!mgr) {
+            if (attempt < 50) setTimeout(() => this.subscribeToLogsSafe(attempt + 1), 200);
+            return;
+        }
+        const conn = mgr.getLogsConnection ? mgr.getLogsConnection() : null;
+        if (conn && conn.state === 'Connected') {
+            mgr.subscribeToApplication(this.currentApplication);
+            console.log('[LogsViewer] Suscrito a LogsHub para aplicación:', this.currentApplication || 'todas');
+            return;
+        }
+        if (attempt < 50) {
+            setTimeout(() => this.subscribeToLogsSafe(attempt + 1), 200);
+        } else {
+            console.warn('[LogsViewer] No se pudo suscribir a LogsHub; queda el polling de respaldo.');
+        }
+    },
+
     // Refresco automático de logs manteniendo el contexto
     refreshLogs: function (silent = false) {
+        // Anti-throttle: si llegan muchas señales seguidas, refrescar como máximo cada 3 s
+        const now = Date.now();
+        if (silent && now - this.lastRefreshAt < 3000) return;
+        this.lastRefreshAt = now;
+
         const params = new URLSearchParams({
             page: this.currentPage,
             pageSize: this.pageSize,
@@ -197,35 +227,75 @@
         return tr;
     },
 
-    // Notificación cuando llegan nuevos logs vía SignalR
+    // Notificación cuando llegan nuevos logs vía SignalR (firma vieja, por compatibilidad)
     onNewLogsNotification: function (logs) {
-        // Opcionalmente mostrar badge con cantidad de nuevos logs
-        this.showNotification(`${logs.length} nuevo${logs.length !== 1 ? 's' : ''} log${logs.length !== 1 ? 's' : ''}`, 'info');
+        const count = Array.isArray(logs) ? logs.length : (Number(logs && logs.count) || 1);
+        if (window.Toasts) Toasts.info(`${count} nuevo${count !== 1 ? 's' : ''} log${count !== 1 ? 's' : ''}`);
     },
 
-    // Mostrar notificación temporal
+    // Badge de "pendientes" en el sidebar (no intrusivo): reemplaza al viejo popup/alert
+    updateSidebarPendingBadge: function () {
+        const label = document.getElementById('pending-logs-label');
+        if (!label) return;
+
+        const badge = document.getElementById('pending-logs-badge');
+        const textEl = label.querySelector('.pending-logs-text');
+        const show = this.pendingCount > 0;
+
+        label.hidden = !show;
+        if (badge) {
+            badge.textContent = show ? (this.pendingCount > 99 ? '99+' : this.pendingCount) : '';
+            badge.hidden = !show;
+        }
+        if (textEl) {
+            textEl.textContent = show
+                ? `${this.pendingCount} log${this.pendingCount !== 1 ? 's' : ''} nuevo${this.pendingCount !== 1 ? 's' : ''}`
+                : 'Ver logs nuevos';
+        }
+    },
+
+    // Mostrar/actualizar el aviso de logs pendientes (label en el menú izquierdo + toast con acción)
+    refreshPendingBadge: function () {
+        this.updateSidebarPendingBadge();
+
+        if (this.pendingCount <= 0) {
+            if (this.pendingToast) { this.pendingToast.dismiss(); this.pendingToast = null; }
+            return;
+        }
+        if (!window.Toasts) return;
+
+        const text = `${this.pendingCount} nuevo${this.pendingCount !== 1 ? 's' : ''} log${this.pendingCount !== 1 ? 's' : ''} sin ver`;
+        if (this.pendingToast) {
+            // Actualizar el mismo toast en vez de acumular varios
+            this.pendingToast.update(text);
+            return;
+        }
+        this.pendingToast = Toasts.info(text, {
+            duration: 0, // persistente hasta que el usuario haga clic o reactive el toggle
+            action: {
+                label: 'Ver',
+                onClick: () => {
+                    this.clearPendingBadge();
+                    this.refreshLogs(false);
+                }
+            }
+        });
+    },
+
+    clearPendingBadge: function () {
+        this.pendingCount = 0;
+        this.updateSidebarPendingBadge();
+        if (this.pendingToast) { this.pendingToast.dismiss(); this.pendingToast = null; }
+    },
+
+    // Mostrar notificación temporal — delegado al sistema global de toasts (esquina inferior, no tapa menús)
     showNotification: function (message, type = 'info') {
-        const alertClass = {
-            'success': 'alert-success',
-            'error': 'alert-danger',
-            'info': 'alert-info',
-            'warning': 'alert-warning'
-        }[type] || 'alert-info';
-
-        const alert = document.createElement('div');
-        alert.className = `alert ${alertClass} alert-dismissible fade show`;
-        alert.style.position = 'fixed';
-        alert.style.top = '20px';
-        alert.style.right = '20px';
-        alert.style.zIndex = '9999';
-        alert.style.minWidth = '300px';
-        alert.innerHTML = `
-            ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        `;
-
-        document.body.appendChild(alert);
-        setTimeout(() => alert.remove(), 4000);
+        if (window.Toasts) {
+            const fn = { success: 'success', error: 'error', warning: 'warning', info: 'info' }[type] || 'info';
+            Toasts[fn](message);
+            return;
+        }
+        console.log('[LogsViewer] ' + type + ': ' + message);
     },
 
     setViewMode: function (mode) {

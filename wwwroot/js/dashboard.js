@@ -38,29 +38,42 @@ var Dashboard = (function() {
     function setupSignalRListeners() {
         document.addEventListener('signalr-dashboard-updated', function(e) {
             console.log('[Dashboard] Dashboard actualizado vía SignalR');
-            refreshDashboard();
+            if (!state.autoRefreshEnabled) return; // el toggle global pausa las actualizaciones
+            refreshDashboard(true); // siempre silent: nada de popups en updates automáticos
         });
 
         document.addEventListener('signalr-statistics-updated', function(e) {
             console.log('[Dashboard] Estadísticas actualizadas vía SignalR');
-            updateStatistics(e.detail);
+            if (!state.autoRefreshEnabled) return;
+            // El servidor envía solo { application, timestamp }, no las stats: recargar desde la API
+            loadStatistics(true);
         });
 
         document.addEventListener('signalr-top-errors-updated', function(e) {
             console.log('[Dashboard] Top errores actualizados vía SignalR');
-            updateTopErrors(e.detail);
+            if (!state.autoRefreshEnabled) return;
+            // Idem: el payload no trae los errores, hay que recargarlos desde la API
+            loadTopErrors(10, true);
         });
     }
 
     // Setup auto-refresh basado en SignalR (con fallback a polling)
     function setupAutoRefresh() {
-        // Subscribir a cambios vía SignalR
-        if (window.SignalRConnectionManager) {
-            window.SignalRConnectionManager.subscribeToDashboard(state.currentApplication);
-            console.log('[Dashboard] Suscrito a DashboardHub para aplicación:', state.currentApplication || 'todas');
-        }
+        // Respetar la preferencia global "Actualización automática" del sidebar
+        state.autoRefreshEnabled = window.Prefs ? window.Prefs.get('autoRefresh') : true;
 
-        // Si SignalR no estuviera disponible, usar polling como fallback (cada 30 segundos)
+        // El toggle global pausa/reanuda las actualizaciones en vivo
+        document.addEventListener('prefs-changed', function(e) {
+            if (e.detail.key !== 'autoRefresh') return;
+            state.autoRefreshEnabled = e.detail.value;
+            if (e.detail.value) {
+                refreshDashboard(true); // aplicar de una vez lo pendiente
+            }
+        });
+
+        subscribeToDashboardSafe();
+
+        // Fallback: si SignalR no entrega eventos, polling cada 30 s (solo si auto-refresh activo)
         if (!state.autoRefreshInterval) {
             state.autoRefreshInterval = setInterval(function() {
                 if (state.autoRefreshEnabled) {
@@ -70,19 +83,46 @@ var Dashboard = (function() {
         }
     }
 
+    // Suscribirse al DashboardHub reintentando hasta que la conexión esté lista
+    function subscribeToDashboardSafe(attempt) {
+        attempt = attempt || 0;
+        var mgr = window.SignalRConnectionManager;
+        if (!mgr) {
+            if (attempt < 50) setTimeout(function() { subscribeToDashboardSafe(attempt + 1); }, 200);
+            return;
+        }
+        var conn = mgr.getDashboardConnection ? mgr.getDashboardConnection() : null;
+        if (conn && conn.state === 'Connected') {
+            mgr.subscribeToDashboard(state.currentApplication);
+            console.log('[Dashboard] Suscrito a DashboardHub para aplicación:', state.currentApplication || 'todas');
+            return;
+        }
+        if (attempt < 50) {
+            setTimeout(function() { subscribeToDashboardSafe(attempt + 1); }, 200);
+        } else {
+            console.warn('[Dashboard] No se pudo suscribir a DashboardHub; queda el polling de respaldo.');
+        }
+    }
+
     // Refresco automático del dashboard
     function refreshDashboard(silent) {
         silent = silent || false;
+
+        // Anti-throttle: evita ráfagas de refresco cuando llegan muchas señales seguidas
+        var now = Date.now();
+        if (now - (state.lastRefreshAt || 0) < 3000) return;
+        state.lastRefreshAt = now;
+
         console.log('[Dashboard] Refrescando...');
 
         // Cargar estadísticas
-        loadStatistics(silent);
+        loadStatistics(true);
 
         // Cargar timeline
-        loadTimeline(silent);
+        loadTimeline(true);
 
         // Cargar top errores
-        loadTopErrors(10, silent);
+        loadTopErrors(10, true);
     }
 
     // Load statistics
@@ -103,8 +143,8 @@ var Dashboard = (function() {
             })
             .catch(function(error) {
                 console.error('[Dashboard] Error cargando estadísticas:', error);
-                if (!silent) {
-                    showNotification('Error al cargar estadísticas', 'error');
+                if (!silent && window.Toasts) {
+                    Toasts.error('Error al cargar estadísticas');
                 }
             });
     }
@@ -113,24 +153,35 @@ var Dashboard = (function() {
     function updateStatistics(stats, silent) {
         silent = silent || false;
 
+        // Guard: puede recibirse un payload de SignalR sin stats (solo { application, timestamp })
+        // y esta vista puede no tener KPIs (ej. la página de Logs carga dashboard.js también).
+        stats = stats || {};
+        var errorCard = document.querySelector('.kpi-value.error');
+        if (!errorCard && !document.querySelector('.kpi-grid')) return; // no hay KPIs en esta página
+
         // Actualizar KPIs
-        var errorCount = document.querySelector('.kpi-value.error');
         var warningCount = document.querySelector('.kpi-value.warning');
         var infoCount = document.querySelector('.kpi-value.info');
         var totalCount = document.querySelector('.kpi-grid .kpi-card:last-child .kpi-value');
 
-        if (errorCount) errorCount.textContent = stats.errorCount || 0;
+        if (errorCard) errorCard.textContent = stats.errorCount || 0;
         if (warningCount) warningCount.textContent = stats.warningCount || 0;
         if (infoCount) infoCount.textContent = stats.infoCount || 0;
         if (totalCount) totalCount.textContent = stats.totalLogs || 0;
 
-        // Actualizar porcentajes
-        var errorPercent = document.querySelector('.kpi-value.error').nextElementSibling.nextElementSibling;
+        // Actualizar porcentajes (null-safe: antes crasheaba si el elemento no existía)
+        var errorPercent = errorCard ? errorCard.parentElement.querySelector('.kpi-percent') : null;
+        if (!errorPercent && errorCard && errorCard.nextElementSibling && errorCard.nextElementSibling.nextElementSibling) {
+            errorPercent = errorCard.nextElementSibling.nextElementSibling;
+        }
         if (errorPercent) {
             errorPercent.textContent = (stats.errorPercentage || 0).toFixed(1) + '%';
         }
 
-        var warningPercent = document.querySelector('.kpi-value.warning').nextElementSibling.nextElementSibling;
+        var warningPercent = warningCount ? warningCount.parentElement.querySelector('.kpi-percent') : null;
+        if (!warningPercent && warningCount && warningCount.nextElementSibling && warningCount.nextElementSibling.nextElementSibling) {
+            warningPercent = warningCount.nextElementSibling.nextElementSibling;
+        }
         if (warningPercent) {
             warningPercent.textContent = (stats.warningPercentage || 0).toFixed(1) + '%';
         }
@@ -145,10 +196,6 @@ var Dashboard = (function() {
                 trace: stats.traceCount
             };
             updateLevelDistributionChart();
-        }
-
-        if (!silent) {
-            showNotification('Estadísticas actualizadas', 'success');
         }
     }
 
@@ -231,8 +278,8 @@ var Dashboard = (function() {
             container.appendChild(errorItem);
         });
 
-        if (!silent) {
-            showNotification('Top errores actualizado', 'success');
+        if (!silent && window.Toasts) {
+            Toasts.success('Top errores actualizado');
         }
     }
 
@@ -243,29 +290,15 @@ var Dashboard = (function() {
         }
     }
 
-    // Mostrar notificación temporal
+    // Mostrar notificación temporal — delegado al sistema global de toasts (no intrusivo).
+    // Mantiene la firma vieja por compatibilidad con código que aún la llame.
     function showNotification(message, type) {
-        type = type || 'info';
-        var alertClass = {
-            'success': 'alert-success',
-            'error': 'alert-danger',
-            'info': 'alert-info',
-            'warning': 'alert-warning'
-        }[type] || 'alert-info';
-
-        var alert = document.createElement('div');
-        alert.className = 'alert ' + alertClass + ' alert-dismissible fade show';
-        alert.style.position = 'fixed';
-        alert.style.top = '20px';
-        alert.style.right = '20px';
-        alert.style.zIndex = '9999';
-        alert.style.minWidth = '300px';
-        alert.innerHTML = '' +
-            message +
-            '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
-
-        document.body.appendChild(alert);
-        setTimeout(function() { alert.remove(); }, 4000);
+        if (window.Toasts) {
+            var fn = { success: 'success', error: 'error', warning: 'warning', info: 'info' }[type] || 'info';
+            Toasts[fn](message);
+            return;
+        }
+        console.log('[Dashboard] ' + type + ': ' + message);
     }
 
     // Render dashboard

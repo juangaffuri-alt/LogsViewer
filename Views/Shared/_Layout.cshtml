@@ -249,6 +249,13 @@
                             <span class="live-dot"></span>
                             <span class="live-status-text">En vivo</span>
                         </div>
+                        <!-- Aviso no intrusivo: reemplaza al viejo popup. Aparece solo con auto-refresh pausado -->
+                        <button type="button" class="pending-logs-label" id="pending-logs-label" hidden
+                                title="Hay logs nuevos sin ver. Hacé clic para refrescar.">
+                            <i class="bi bi-inbox"></i>
+                            <span class="pending-logs-text">Ver logs nuevos</span>
+                            <span class="pending-logs-badge" id="pending-logs-badge" hidden></span>
+                        </button>
                     </div>
 
                     <div class="sidebar-section">
