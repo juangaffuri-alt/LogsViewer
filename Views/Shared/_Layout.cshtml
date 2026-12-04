@@ -234,6 +234,23 @@
                         </div>
                     </form>
 
+                    <!-- Preferencia global: actualización automática (SignalR) -->
+                    <div class="sidebar-section">
+                        <h6 class="filter-label">Preferencias</h6>
+                        <label class="autorefresh-toggle form-check" for="toggle-autorefresh">
+                            <span class="autorefresh-label">
+                                <span>Actualización automática</span>
+                                <span class="autorefresh-hint">Refresca Dashboard y Logs en tiempo real al llegar nuevos logs</span>
+                            </span>
+                            <input class="form-check-input" type="checkbox" role="switch"
+                                   id="toggle-autorefresh" checked />
+                        </label>
+                        <div class="live-status is-live" id="live-status" title="Estado de la conexión en tiempo real (SignalR)">
+                            <span class="live-dot"></span>
+                            <span class="live-status-text">En vivo</span>
+                        </div>
+                    </div>
+
                     <div class="sidebar-section">
                         <h6 class="filter-label">Búsquedas guardadas</h6>
                         <div class="saved-searches">
@@ -292,8 +309,12 @@
 
     <!-- Scripts -->
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @* SweetAlert2: solo para confirmaciones destructivas (ej. borrar API key), nunca para avisos de tiempo real *@
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script src="~/js/prefs.js" asp-append-version="true"></script>
+    <script src="~/js/toasts.js" asp-append-version="true"></script>
     <script src="~/js/signalr-manager.js" asp-append-version="true"></script>
     <script src="~/js/kibana-app.js"></script>
     <script src="~/js/charts.js" asp-append-version="true"></script>

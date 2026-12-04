@@ -3,8 +3,11 @@
     pageSize: 50,
     totalCount: 0,
     currentApplication: null,
-    autoRefreshEnabled: true,
+    autoRefreshEnabled: true,   // reflejo de Prefs.get('autoRefresh') (toggle global del sidebar)
     autoRefreshInterval: null,
+    pendingCount: 0,            // nuevos logs acumulados mientras el auto-refresh está pausado
+    pendingToast: null,         // toast "N nuevos logs [Ver]" persistente
+    lastRefreshAt: 0,           // anti-throttle de refrescos disparados por SignalR
 
     init: function (options) {
         if (options) {
@@ -17,10 +20,32 @@
         // Guardar aplicación actual para SignalR
         window.currentApplication = this.currentApplication;
 
+        // Sincronizar con la preferencia global "Actualización automática" (sidebar)
+        this.autoRefreshEnabled = window.Prefs ? window.Prefs.get('autoRefresh') : true;
+
         this.restoreViewMode();
         this.setupEventListeners();
         this.setupSignalRListeners();
         this.setupAutoRefresh();
+        this.setupPrefsListener();
+    },
+
+    // Reacciona al toggle global del sidebar
+    setupPrefsListener: function () {
+        document.addEventListener('prefs-changed', (e) => {
+            if (e.detail.key !== 'autoRefresh') return;
+            this.autoRefreshEnabled = e.detail.value;
+
+            if (e.detail.value) {
+                // Al reactivar: aplicar de una vez los cambios pendientes
+                const hadPending = this.pendingCount > 0;
+                this.clearPendingBadge();
+                if (hadPending) this.refreshLogs(true);
+            } else {
+                // Al desactivar: no perder los avisos ya recibidos — mostrarlos como pendientes
+                this.refreshPendingBadge();
+            }
+        });
     },
 
     setupEventListeners: function () {
@@ -52,14 +77,25 @@
 
     // Setup listeners para eventos de SignalR
     setupSignalRListeners: function () {
+        // El servidor envía { count, application, timestamp } (no el array de logs).
         document.addEventListener('signalr-new-logs', (e) => {
-            console.log('[LogsViewer] Nuevos logs recibidos vía SignalR');
-            this.onNewLogsNotification(e.detail.logs);
+            const detail = e.detail || {};
+            const count = Number(detail.count) || 1;
+            console.log('[LogsViewer] Señal SignalR: ' + count + ' nuevos logs');
+
+            if (this.autoRefreshEnabled) {
+                this.refreshLogs(true); // silent refresh vía SignalR
+            } else {
+                // Modo manual: acumular como pendientes y avisar con un toast + badge
+                this.pendingCount += count;
+                this.refreshPendingBadge();
+            }
         });
 
         document.addEventListener('signalr-logs-updated', (e) => {
             console.log('[LogsViewer] Logs actualizados vía SignalR');
-            this.refreshLogs();
+            if (!this.autoRefreshEnabled) return;
+            this.refreshLogs(true);
         });
     },
 
