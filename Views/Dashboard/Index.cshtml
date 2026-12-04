@@ -104,13 +104,42 @@
             trace: @Model.Statistics.TraceCount
         };
     </script>
-    <script src="~/js/charts.js"></script>
-    <script src="~/js/dashboard.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
-        Dashboard.init({
-        timeRange: '@Model.CurrentTimeRange.ToQueryString()'  // 👈 usa el filtro real
-        });
+        // Esperar a que todo esté listo
+        function initDashboard() {
+            if (typeof Dashboard === 'undefined') {
+                // Reintentar si Dashboard no está disponible
+                setTimeout(initDashboard, 100);
+                return;
+            }
+
+            var app = '@(Model.Statistics == null || Model.Statistics.ErrorCount == -1 ? "" : (ViewBag.Application ?? ""))';
+            console.log('[Dashboard Init] Inicializando Dashboard con aplicación:', app || 'todas');
+
+            Dashboard.init({
+                application: app,
+                timeRange: '@Model.CurrentTimeRange.ToQueryString()'
+            });
+        }
+
+        // Iniciar cuando el DOM esté listo
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initDashboard);
+        } else {
+            initDashboard();
+        }
+
+        // Reinicializar gráficos cuando se refresque el dashboard
+        document.addEventListener('signalr-statistics-updated', function() {
+            console.log('[Dashboard] Reinicializando gráficos...');
+            setTimeout(function() {
+                if (typeof renderTimelineChart === 'function') {
+                    renderTimelineChart();
+                }
+                if (typeof renderLevelDistributionChart === 'function') {
+                    renderLevelDistributionChart();
+                }
+            }, 100);
         });
     </script>
 }

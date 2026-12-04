@@ -30,10 +30,15 @@ public class LogsController : Controller
     public async Task<IActionResult> Index(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
-        [FromQuery] string? query = null)
+        [FromQuery] string? query = null,
+        [FromQuery] string? application = null)
     {
         // 👇 timeRange y levels YA NO vienen del querystring: vienen de la cookie
         var prefs = _filterService.Get();
+
+        // Si viene application en querystring, usa esa (permite cambio de app vía URL)
+        // Si no, usa la de las preferencias guardadas
+        var selectedApp = !string.IsNullOrEmpty(application) ? application : prefs.Application;
 
         var model = new LogsPageViewModel
         {
@@ -42,7 +47,7 @@ public class LogsController : Controller
             SearchQuery = query,
             TimeRange = prefs.TimeRange,          // ya es TimeRange
             SelectedLevels = prefs.Levels.ToList(), // HashSet → List
-            Application = prefs.Application,
+            Application = selectedApp,
             AvailableApplications = await _logService.GetDistinctApplicationsAsync()
         };
 
@@ -67,11 +72,15 @@ public class LogsController : Controller
     public async Task<IActionResult> SearchLogs(
         [FromQuery] string? query = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
+        [FromQuery] int pageSize = 50,
+        [FromQuery] string? application = null)
     {
         try
         {
             var prefs = _filterService.Get();
+
+            // Usar la aplicación pasada en querystring, o la de preferencias
+            var selectedApp = !string.IsNullOrEmpty(application) ? application : prefs.Application;
 
             var tempModel = new LogsPageViewModel
             {
@@ -79,7 +88,8 @@ public class LogsController : Controller
                 PageSize = pageSize,
                 SearchQuery = query,
                 TimeRange = prefs.TimeRange,
-                SelectedLevels = prefs.Levels.ToList()
+                SelectedLevels = prefs.Levels.ToList(),
+                Application = selectedApp
             };
             var criteria = BuildCriteria(tempModel);
 
@@ -92,7 +102,8 @@ public class LogsController : Controller
                 logs,
                 totalCount,
                 totalPages = (totalCount + pageSize - 1) / pageSize,
-                currentPage = page
+                currentPage = page,
+                application = selectedApp
             });
         }
         catch (Exception ex)
@@ -106,15 +117,18 @@ public class LogsController : Controller
     /// API: Obtener logs recientes
     /// </summary>
     [HttpGet("api/logs/recent")]
-    public async Task<IActionResult> RecentLogs([FromQuery] int count = 10)
+    public async Task<IActionResult> RecentLogs([FromQuery] int count = 10, [FromQuery] string? application = null)
     {
         try
         {
             var prefs = _filterService.Get();
 
+            // Usar aplicación pasada o la de preferencias
+            var selectedApp = !string.IsNullOrEmpty(application) ? application : prefs.Application;
+
             var criteria = new AdvancedSearchCriteria
             {
-                Application = prefs.Application,
+                Application = selectedApp,
                 Levels = prefs.Levels.ToList(),
                 StartDate = prefs.TimeRange.ToStartDate(),
                 EndDate = DateTime.UtcNow
@@ -134,15 +148,18 @@ public class LogsController : Controller
     /// API: Obtener estadísticas de logs
     /// </summary>
     [HttpGet("api/logs/stats")]
-    public async Task<IActionResult> GetStats()
+    public async Task<IActionResult> GetStats([FromQuery] string? application = null)
     {
         try
         {
             var prefs = _filterService.Get();
 
+            // Usar aplicación pasada o la de preferencias
+            var selectedApp = !string.IsNullOrEmpty(application) ? application : prefs.Application;
+
             var criteria = new AdvancedSearchCriteria
             {
-                Application = prefs.Application,
+                Application = selectedApp,
                 Levels = prefs.Levels.ToList(),
                 StartDate = prefs.TimeRange.ToStartDate(),
                 EndDate = DateTime.UtcNow

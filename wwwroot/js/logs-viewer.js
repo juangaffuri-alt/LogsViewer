@@ -2,20 +2,30 @@
     currentPage: 1,
     pageSize: 50,
     totalCount: 0,
+    currentApplication: null,
+    autoRefreshEnabled: true,
+    autoRefreshInterval: null,
 
     init: function (options) {
         if (options) {
             this.currentPage = options.currentPage || 1;
             this.pageSize = options.pageSize || 50;
             this.totalCount = options.totalCount || 0;
+            this.currentApplication = options.application || null;
         }
+
+        // Guardar aplicación actual para SignalR
+        window.currentApplication = this.currentApplication;
+
         this.restoreViewMode();
         this.setupEventListeners();
+        this.setupSignalRListeners();
+        this.setupAutoRefresh();
     },
 
     setupEventListeners: function () {
         document.getElementById('btn-refresh')?.addEventListener('click', () => {
-            window.location.reload();
+            this.refreshLogs();
         });
 
         this.startRelativeTimestamps();
@@ -38,6 +48,148 @@
                 e.currentTarget.classList.toggle('expanded', !target.hidden);
             });
         });
+    },
+
+    // Setup listeners para eventos de SignalR
+    setupSignalRListeners: function () {
+        document.addEventListener('signalr-new-logs', (e) => {
+            console.log('[LogsViewer] Nuevos logs recibidos vía SignalR');
+            this.onNewLogsNotification(e.detail.logs);
+        });
+
+        document.addEventListener('signalr-logs-updated', (e) => {
+            console.log('[LogsViewer] Logs actualizados vía SignalR');
+            this.refreshLogs();
+        });
+    },
+
+    // Setup auto-refresh basado en SignalR (con fallback a polling)
+    setupAutoRefresh: function () {
+        // Subscribir a cambios vía SignalR
+        if (window.SignalRConnectionManager) {
+            window.SignalRConnectionManager.subscribeToApplication(this.currentApplication);
+            console.log('[LogsViewer] Suscrito a LogsHub para aplicación:', this.currentApplication || 'todas');
+        }
+
+        // Si SignalR no estuviera disponible, usar polling como fallback (cada 30 segundos)
+        if (!this.autoRefreshInterval) {
+            this.autoRefreshInterval = setInterval(() => {
+                if (this.autoRefreshEnabled) {
+                    this.refreshLogs(true); // true = silent refresh
+                }
+            }, 30000);
+        }
+    },
+
+    // Refresco automático de logs manteniendo el contexto
+    refreshLogs: function (silent = false) {
+        const params = new URLSearchParams({
+            page: this.currentPage,
+            pageSize: this.pageSize,
+            application: this.currentApplication || ''
+        });
+
+        if (document.querySelector('[name="SearchQuery"]')?.value) {
+            params.append('query', document.querySelector('[name="SearchQuery"]').value);
+        }
+
+        fetch(`/api/logs/search?${params}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    console.log('[LogsViewer] Logs refrescados:', data.logs.length);
+                    this.updateLogsTable(data.logs);
+                    this.totalCount = data.totalCount;
+                    if (!silent) {
+                        this.showNotification('Logs actualizados', 'success');
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('[LogsViewer] Error al refrescar logs:', error);
+                if (!silent) {
+                    this.showNotification('Error al actualizar logs', 'error');
+                }
+            });
+    },
+
+    // Actualizar tabla de logs sin recargar la página
+    updateLogsTable: function (logs) {
+        const tbody = document.querySelector('#logs-grid tbody');
+        if (!tbody) return;
+
+        // Limpiar tabla actual
+        tbody.innerHTML = '';
+
+        // Generar filas nuevas
+        logs.forEach((log, i) => {
+            const row = this.createLogRow(log, i);
+            tbody.appendChild(row);
+        });
+
+        // Reinicializar event listeners
+        this.setupEventListeners();
+        this.startRelativeTimestamps();
+    },
+
+    // Crear fila de log
+    createLogRow: function (log, index) {
+        const tr = document.createElement('tr');
+        tr.className = `log-row level-${log.level.toLowerCase()}`;
+
+        const levelStyle = {
+            'error': 'danger',
+            'warning': 'warning',
+            'information': 'info',
+            'debug': 'secondary',
+            'trace': 'dark'
+        }[log.level.toLowerCase()] || 'light';
+
+        tr.innerHTML = `
+            <td><span class="log-level ${log.level.toLowerCase()}">${log.levelDisplay}</span></td>
+            <td class="log-timestamp" title="${new Date(log.timestamp).toLocaleString()}">
+                <span class="log-timestamp-relative" data-ts="${log.timestamp}">hace unos segundos</span>
+            </td>
+            <td class="log-app">${log.application || '-'}</td>
+            <td class="log-source">${log.source || '-'}</td>
+            <td class="log-message">${log.message || '-'}</td>
+            <td class="log-actions">
+                ${log.propertiesJson ? `<button type="button" class="btn-expand" data-target="props-${index}" title="Propiedades"><i class="fa fa-chevron-down"></i></button>` : ''}
+            </td>
+        `;
+
+        return tr;
+    },
+
+    // Notificación cuando llegan nuevos logs vía SignalR
+    onNewLogsNotification: function (logs) {
+        // Opcionalmente mostrar badge con cantidad de nuevos logs
+        this.showNotification(`${logs.length} nuevo${logs.length !== 1 ? 's' : ''} log${logs.length !== 1 ? 's' : ''}`, 'info');
+    },
+
+    // Mostrar notificación temporal
+    showNotification: function (message, type = 'info') {
+        const alertClass = {
+            'success': 'alert-success',
+            'error': 'alert-danger',
+            'info': 'alert-info',
+            'warning': 'alert-warning'
+        }[type] || 'alert-info';
+
+        const alert = document.createElement('div');
+        alert.className = `alert ${alertClass} alert-dismissible fade show`;
+        alert.style.position = 'fixed';
+        alert.style.top = '20px';
+        alert.style.right = '20px';
+        alert.style.zIndex = '9999';
+        alert.style.minWidth = '300px';
+        alert.innerHTML = `
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+
+        document.body.appendChild(alert);
+        setTimeout(() => alert.remove(), 4000);
     },
 
     setViewMode: function (mode) {
@@ -119,5 +271,15 @@
         link.download = `logs-${new Date().toISOString().slice(0, 10)}.csv`;
         link.click();
         URL.revokeObjectURL(link.href);
+    },
+
+    // Cleanup al descargar la página
+    destroy: function () {
+        if (this.autoRefreshInterval) {
+            clearInterval(this.autoRefreshInterval);
+        }
+        if (window.SignalRConnectionManager) {
+            window.SignalRConnectionManager.unsubscribeFromApplication(this.currentApplication);
+        }
     }
 };

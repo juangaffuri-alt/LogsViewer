@@ -1,26 +1,33 @@
 {
   "format": 1,
   "restore": {
-    "/workspace/LogsViewer.csproj": {}
+    "C:\\DESADEV\\LogsViewer\\LogsViewer.csproj": {}
   },
   "projects": {
-    "/workspace/LogsViewer.csproj": {
+    "C:\\DESADEV\\LogsViewer\\LogsViewer.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/workspace/LogsViewer.csproj",
+        "projectUniqueName": "C:\\DESADEV\\LogsViewer\\LogsViewer.csproj",
         "projectName": "LogsViewer",
-        "projectPath": "/workspace/LogsViewer.csproj",
-        "packagesPath": "/root/.nuget/packages/",
-        "outputPath": "/workspace/obj/",
+        "projectPath": "C:\\DESADEV\\LogsViewer\\LogsViewer.csproj",
+        "packagesPath": "C:\\Users\\gaffurij\\.nuget\\packages\\",
+        "outputPath": "C:\\DESADEV\\LogsViewer\\obj\\",
         "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
         "configFilePaths": [
-          "/root/.nuget/NuGet/NuGet.Config"
+          "C:\\Users\\gaffurij\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "https://api.nuget.org/v3/index.json": {},
+          "https://pkgs.dev.azure.com/Banco-Provincia-Neuquen/_packaging/Packages/nuget/v3/index.json": {}
         },
         "frameworks": {
           "net10.0": {
@@ -39,7 +46,7 @@
           "auditLevel": "low",
           "auditMode": "all"
         },
-        "SdkAnalysisLevel": "10.0.400"
+        "SdkAnalysisLevel": "10.0.300"
       },
       "frameworks": {
         "net10.0": {
@@ -106,7 +113,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/opt/dotnet/sdk/10.0.401/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.300/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.AspNetCore": "(,10.0.32767]",
             "Microsoft.AspNetCore.Antiforgery": "(,10.0.32767]",

@@ -203,12 +203,12 @@
                     @if (Model.CurrentPage > 1)
                     {
                         <li class="page-item">
-                            <a class="page-link" href="@Url.Action("Index", new { page = 1, pageSize = Model.PageSize, query = Model.SearchQuery })">
+                            <a class="page-link" href="@Url.Action("Index", new { page = 1, pageSize = Model.PageSize, query = Model.SearchQuery, application = Model.Application })">
                                 <i class="fa fa-angle-double-left"></i>
                             </a>
                         </li>
                         <li class="page-item">
-                            <a class="page-link" href="@Url.Action("Index", new { page = Model.CurrentPage - 1, pageSize = Model.PageSize, query = Model.SearchQuery })">
+                            <a class="page-link" href="@Url.Action("Index", new { page = Model.CurrentPage - 1, pageSize = Model.PageSize, query = Model.SearchQuery, application = Model.Application })">
                                 <i class="fa fa-angle-left"></i>
                             </a>
                         </li>
@@ -216,18 +216,18 @@
                     @for (int i = Math.Max(1, Model.CurrentPage - 2); i <= Math.Min(Model.TotalPages, Model.CurrentPage + 2); i++)
                     {
                         <li class="page-item @(i == Model.CurrentPage ? "active" : "")">
-                            <a class="page-link" href="@Url.Action("Index", new { page = i, pageSize = Model.PageSize, query = Model.SearchQuery })">@i</a>
+                            <a class="page-link" href="@Url.Action("Index", new { page = i, pageSize = Model.PageSize, query = Model.SearchQuery, application = Model.Application })">@i</a>
                         </li>
                     }
                     @if (Model.CurrentPage < Model.TotalPages)
                     {
                         <li class="page-item">
-                            <a class="page-link" href="@Url.Action("Index", new { page = Model.CurrentPage + 1, pageSize = Model.PageSize, query = Model.SearchQuery })">
+                            <a class="page-link" href="@Url.Action("Index", new { page = Model.CurrentPage + 1, pageSize = Model.PageSize, query = Model.SearchQuery, application = Model.Application })">
                                 <i class="fa fa-angle-right"></i>
                             </a>
                         </li>
                         <li class="page-item">
-                            <a class="page-link" href="@Url.Action("Index", new { page = Model.TotalPages, pageSize = Model.PageSize, query = Model.SearchQuery })">
+                            <a class="page-link" href="@Url.Action("Index", new { page = Model.TotalPages, pageSize = Model.PageSize, query = Model.SearchQuery, application = Model.Application })">
                                 <i class="fa fa-angle-double-right"></i>
                             </a>
                         </li>
@@ -239,13 +239,13 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/logs-viewer.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             LogsViewer.init({
                 currentPage: @Model.CurrentPage,
                 pageSize: @Model.PageSize,
-                totalCount: @Model.TotalCount
+                totalCount: @Model.TotalCount,
+                application: '@Model.Application'
             });
         });
         document.querySelectorAll('.btn-copy').forEach(btn => {

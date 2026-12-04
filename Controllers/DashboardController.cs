@@ -1,11 +1,13 @@
-﻿using Microsoft.AspNetCore.Mvc;
-using LogsViewer.Models;
+﻿using LogsViewer.Models;
 using LogsViewer.Models.Filters;
 using LogsViewer.Services;
 using LogsViewer.Services.Contracts;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace LogsViewer.Controllers;
 
+[Authorize(Roles = "Desarrollo,Admin")]
 public class DashboardController : Controller
 {
     private readonly ILogService _logService;
@@ -60,12 +62,16 @@ public class DashboardController : Controller
     }
 
     [HttpGet("api/dashboard/timeline")]
-    public async Task<IActionResult> GetTimeline()
+    public async Task<IActionResult> GetTimeline([FromQuery] string? application = null)
     {
         var prefs = _filterService.Get();
+
+        // Usar aplicación pasada o la de preferencias
+        var selectedApp = !string.IsNullOrEmpty(application) ? application : prefs.Application;
+
         var criteria = new AdvancedSearchCriteria
         {
-            Application = prefs.Application,
+            Application = selectedApp,
             Levels = prefs.Levels.ToList(),
             StartDate = prefs.TimeRange.ToStartDate(),
             EndDate = DateTime.UtcNow
@@ -76,12 +82,16 @@ public class DashboardController : Controller
     }
 
     [HttpGet("api/dashboard/top-errors")]
-    public async Task<IActionResult> GetTopErrors([FromQuery] int limit = 10)
+    public async Task<IActionResult> GetTopErrors([FromQuery] int limit = 10, [FromQuery] string? application = null)
     {
         var prefs = _filterService.Get();
+
+        // Usar aplicación pasada o la de preferencias
+        var selectedApp = !string.IsNullOrEmpty(application) ? application : prefs.Application;
+
         var criteria = new AdvancedSearchCriteria
         {
-            Application = prefs.Application,
+            Application = selectedApp,
             Levels = prefs.Levels.ToList(),
             StartDate = prefs.TimeRange.ToStartDate(),
             EndDate = DateTime.UtcNow

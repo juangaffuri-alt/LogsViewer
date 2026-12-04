@@ -2,6 +2,7 @@
 using LogsViewer.Infrastructure.App;
 using LogsViewer.Infrastructure.Clef;
 using LogsViewer.Infrastructure.HostedServices;
+using LogsViewer.Hubs;
 using LogsViewer.Services;
 using LogsViewer.Services.Contracts;
 using LogsViewer.Services.Implementation;
@@ -14,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+builder.Services.AddSignalR();
 
 IFeatureManagement featureManagement = builder.AddFeatureManagement();
 
@@ -22,11 +24,13 @@ backendConfigurator.GlobalSetup();
 backendConfigurator.ConfigureServices(builder);
 
 builder.Services.AddHostedService<StartupJobHostingService>();
+builder.Services.AddHostedService<LogMonitoringHostedService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddOauthBPNAuthentication(builder.Configuration);
 builder.Services.AddScoped<LogFilterPreferencesService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<ILogService, LogService>();
+builder.Services.AddScoped<ILogNotificationService, LogNotificationService>();
 
 var app = builder.Build();
 
@@ -51,6 +55,10 @@ app.UseRouting();
 
 app.UseAuthentication();  
 app.UseAuthorization();
+
+// Map SignalR hubs
+app.MapHub<LogsHub>("/hubs/logs");
+app.MapHub<DashboardHub>("/hubs/dashboard");
 
 app.MapStaticAssets();
 
